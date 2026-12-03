@@ -4309,6 +4309,11 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     return () => { observer.disconnect(); window.clearTimeout(timeout); };
   }, [coordinatorWorkspaceEnabled, issue?.id, location.hash, location.key]);
   const taskPanelAccountScope = coordinatorWorkspaceEnabled ? `coordinator:${currentUserId ?? "anonymous"}` : currentUserId ?? "anonymous";
+  // The drawer unmounts on close. Keep its plugin views in the task page.
+  const mobilePluginViewTabs = useMemo<NonNullable<TaskSidePanelProps["pluginViewTabsRef"]>>(
+    () => ({ current: null }),
+    [taskPanelAccountScope, issue?.companyId, issue?.id],
+  );
   const { panels: pluginPanels, isLoading: pluginPanelsLoading } = useTaskPluginPanels(issue, taskChatShellEnabled);
   const revealedPluginPanels = useRef(new Set<string>());
   const openedPluginPanelKeys = useRef(new Set<string>());
@@ -9327,6 +9332,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
                     pluginViewSlots={pluginViewSlots}
                     openPluginView={currentPluginView}
                     onPluginViewOpened={markPluginViewOpened}
+                    pluginViewTabsRef={mobilePluginViewTabs}
                     pluginPanels={pluginPanels}
                     pluginPanelsLoading={pluginPanelsLoading}
                     openedPluginPanelKeys={openedPluginPanelKeys.current}

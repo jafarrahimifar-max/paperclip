@@ -414,7 +414,11 @@ belongs in Core.
 
 A specialized slot rendered in the context of a task or issue detail view. Similar to `detailTab` but designed for inline content within the task detail layout rather than a separate tab. Receives `context.companyId`, `context.entityId`, and `context.entityType` like `detailTab`. Requires the `ui.detailTab.register` capability.
 
-A React card can call `openTaskPluginView?.({ slotId, viewKey })` from a user action. The target must be an issue `detailTab` declared by the same installed plugin. Paperclip opens or focuses the view in the task side panel or mobile drawer and keeps the current task in the main pane. The mounted view receives the current issue context and the opaque string `viewKey`. The action returns whether the host accepted the request. View keys are transient, limited to 256 characters, and carry no authorization. Use `PluginTaskDetailViewProps` and `PluginTaskSideViewProps` for the two components.
+A React card can call `openTaskPluginView?.({ slotId, viewKey })` from a user action. The target must be an issue `detailTab` declared by the same installed plugin. Paperclip opens or focuses the view in the task side panel or mobile drawer and keeps the current task in the main pane. The action returns whether the host accepted the request.
+
+The view receives the current issue context and the opaque string `viewKey`. For a React view, use the `viewKey` prop. For a web component, read the `viewKey` element property. Paperclip sets the property after the element mounts. Use `PluginTaskDetailViewProps` for the React card and `PluginTaskSideViewProps` for a React side view.
+
+The mobile drawer retains open plugin tabs while you stay on the task. A page reload clears these tabs. View keys are limited to 256 characters and carry no authorization.
 
 #### `projectSidebarItem`
 

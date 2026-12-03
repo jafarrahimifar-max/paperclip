@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -61,6 +62,7 @@ import {
   type SidePanelLauncherSection,
   type SidePanelTabItem,
   type SidePanelTabRecord,
+  type SidePanelTabsState,
 } from "@/components/side-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -129,6 +131,7 @@ export interface TaskSidePanelProps {
   pluginViewSlots?: ResolvedPluginSlot[];
   openPluginView?: TaskPluginViewOpenRequest;
   onPluginViewOpened?: (request: TaskPluginViewOpenRequest) => void;
+  pluginViewTabsRef?: RefObject<SidePanelTabsState<TaskSidePanelTabPayload> | null>;
   pluginPanelsLoading?: boolean;
   openedPluginPanelKeys?: Set<string>;
   dismissedPluginPanelKeys?: Set<string>;
@@ -293,6 +296,7 @@ function TaskSidePanelForScope({
   pluginViewSlots,
   openPluginView,
   onPluginViewOpened,
+  pluginViewTabsRef,
   pluginPanelsLoading = false,
   openedPluginPanelKeys,
   dismissedPluginPanelKeys,
@@ -391,7 +395,9 @@ function TaskSidePanelForScope({
     } else if (!coordinatorWorkspaceEnabled && !subtasksDismissedRef.current) {
       tabs = insertSubtasksAfterProperties(tabs);
     }
-    const requestedActive = restored?.activeTabId ?? "properties";
+    const pluginViewTabs = pluginViewTabsRef?.current;
+    if (pluginViewTabs?.tabs.length) tabs = [...tabs, ...pluginViewTabs.tabs];
+    const requestedActive = pluginViewTabs?.activeTabId ?? restored?.activeTabId ?? "properties";
     return {
       tabs,
       activeTabId: tabs.some((tab) => tab.id === requestedActive)
@@ -401,6 +407,13 @@ function TaskSidePanelForScope({
   }, []);
 
   const persist = useCallback((state: { tabs: SidePanelTabRecord<TaskSidePanelTabPayload>[]; activeTabId: string | null }) => {
+    if (pluginViewTabsRef) {
+      const pluginTabs = state.tabs.filter(tab => tab.payload.kind === "plugin-view");
+      pluginViewTabsRef.current = {
+        tabs: pluginTabs,
+        activeTabId: pluginTabs.some(tab => tab.id === state.activeTabId) ? state.activeTabId : null,
+      };
+    }
     const tabs = state.tabs.filter(tab => tab.payload.kind !== "issue-conversation" && tab.payload.kind !== "plugin-view");
     writeTaskSidePanelState(accountScope, issue.companyId, issue.id, {
       state: { tabs, activeTabId: tabs.some(tab => tab.id === state.activeTabId) ? state.activeTabId : null },
@@ -409,7 +422,7 @@ function TaskSidePanelForScope({
       autoPlanHandled: autoPlanHandledRef.current,
       updatedAt: Date.now(),
     });
-  }, [accountScope, issue.companyId, issue.id, launcherOpen]);
+  }, [accountScope, issue.companyId, issue.id, launcherOpen, pluginViewTabsRef]);
   const controller = useSidePanelTabs<TaskSidePanelTabPayload>({ initialState, onStateChange: persist });
   const [conversations, setConversations] = useState<Record<string, TaskConversationOpenRequest>>({});
   const addTab = controller.openTab;

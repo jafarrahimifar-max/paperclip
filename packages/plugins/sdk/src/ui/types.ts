@@ -271,12 +271,10 @@ export interface PluginDetailTabProps {
   };
 }
 
-/** Props injected when a task card opens an issue detail tab in the side panel. */
 export interface PluginTaskSideViewProps extends PluginDetailTabProps {
   viewKey: string;
 }
 
-/** Actions available to a React component rendered in a taskDetailView slot. */
 export interface PluginTaskDetailViewProps extends PluginDetailTabProps {
   openTaskPluginView?: (target: { slotId: string; viewKey: string }) => boolean;
 }
