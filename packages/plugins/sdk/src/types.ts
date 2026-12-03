@@ -256,7 +256,6 @@ export interface PluginJobContext {
   scheduledAt: string;
 }
 
-/** Optional summary saved with the job run in the host's job history. */
 export interface PluginJobResult {
   kind: "paperclip.job-result.v1";
   logs: string[];

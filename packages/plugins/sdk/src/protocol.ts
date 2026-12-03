@@ -418,7 +418,6 @@ export interface RunJobParams {
   job: PluginJobContext;
 }
 
-/** Accept only the job summary envelope and bound what is stored in job history. */
 export function normalizeJobResult(value: unknown): PluginJobResult | undefined {
   if (!value || typeof value !== "object" || !("kind" in value) || value.kind !== "paperclip.job-result.v1"
       || !("logs" in value) || !Array.isArray(value.logs)) {

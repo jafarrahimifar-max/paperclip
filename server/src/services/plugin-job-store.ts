@@ -75,7 +75,6 @@ export interface CompleteJobRunInput {
   error?: string | null;
   /** Run duration in milliseconds. */
   durationMs?: number | null;
-  /** Job summary lines supplied by the worker. */
   logs?: string[];
 }
 

@@ -735,6 +735,8 @@ error message. The host keeps up to 100 lines and 1024 UTF-16 code units per lin
 It replaces NUL characters and unpaired surrogates before storing the lines.
 Use operator-safe summaries. Do not include secrets or sensitive payloads.
 Handlers that return nothing still work and leave the run logs unchanged.
+The SDK test harness returns the normalized summary, or `null` for a handler
+without a summary.
 
 ### 13.7 `handleWebhook`
 
