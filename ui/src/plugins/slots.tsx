@@ -932,7 +932,7 @@ type PluginSlotOutletProps = {
   className?: string;
   itemClassName?: string;
   missingBehavior?: "hidden" | "placeholder";
-  componentProps?: Record<string, unknown>;
+  componentProps?: Record<string, unknown> | ((slot: ResolvedPluginSlot) => Record<string, unknown>);
 };
 
 /**
@@ -967,7 +967,7 @@ export function PluginSlotOutlet({
           context={context}
           className={itemClassName}
           missingBehavior={missingBehavior}
-          componentProps={componentProps}
+          componentProps={typeof componentProps === "function" ? componentProps(slot) : componentProps}
         />
       ))}
     </div>

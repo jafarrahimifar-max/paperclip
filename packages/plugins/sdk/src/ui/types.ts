@@ -271,6 +271,16 @@ export interface PluginDetailTabProps {
   };
 }
 
+/** Props injected when a task card opens an issue detail tab in the side panel. */
+export interface PluginTaskSideViewProps extends PluginDetailTabProps {
+  viewKey: string;
+}
+
+/** Actions available to a React component rendered in a taskDetailView slot. */
+export interface PluginTaskDetailViewProps extends PluginDetailTabProps {
+  openTaskPluginView?: (target: { slotId: string; viewKey: string }) => boolean;
+}
+
 /** A single installed contribution replaces the organization menu. The host
  * reserves the trigger while loading and uses its built-in menu when absent,
  * ambiguous, or on render failure.

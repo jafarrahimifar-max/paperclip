@@ -414,6 +414,8 @@ belongs in Core.
 
 A specialized slot rendered in the context of a task or issue detail view. Similar to `detailTab` but designed for inline content within the task detail layout rather than a separate tab. Receives `context.companyId`, `context.entityId`, and `context.entityType` like `detailTab`. Requires the `ui.detailTab.register` capability.
 
+A React card can call `openTaskPluginView?.({ slotId, viewKey })` from a user action. The target must be an issue `detailTab` declared by the same installed plugin. Paperclip opens or focuses the view in the task side panel or mobile drawer and keeps the current task in the main pane. The mounted view receives the current issue context and the opaque string `viewKey`. The action returns whether the host accepted the request. View keys are transient, limited to 256 characters, and carry no authorization. Use `PluginTaskDetailViewProps` and `PluginTaskSideViewProps` for the two components.
+
 #### `projectSidebarItem`
 
 A link or small component rendered **once per project** under that project's row in the sidebar Projects list. Use this to add project-scoped navigation entries (e.g. "Files", "Linear Sync") that deep-link into a plugin detail tab: `/:company/projects/:projectRef?tab=plugin:<key>:<slotId>`. Receives `PluginProjectSidebarItemProps` with `context.companyId` set to the active company, `context.entityId` set to the project id, and `context.entityType` set to `"project"`. Use the optional `order` field in the manifest slot to control sort position. Requires the `ui.sidebar.register` capability.

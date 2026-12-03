@@ -6,7 +6,7 @@ import { focusPlanPane, scheduleTaskPaneScroll } from "./task-pane-focus";
 import { useQueryView } from "@/components/QueryView";
 import { useTaskBrowsers } from "@/hooks/useTaskBrowsers";
 import { taskPluginPanelActivationKey, taskPluginPanelId, type TaskPluginPanel } from "@/hooks/useTaskPluginPanels";
-import { PluginSlotMount } from "@/plugins/slots";
+import { PluginSlotMount, type ResolvedPluginSlot } from "@/plugins/slots";
 import { TaskBrowserPanel } from "./TaskBrowserPanel";
 import {
   useCallback,
@@ -84,6 +84,7 @@ import {
   readTaskSidePanelState,
   taskPanelBrowserTab,
   taskPanelPluginTab,
+  taskPanelPluginViewTab,
   taskPanelAgentTasksTab,
   taskPanelArtifactsTab,
   taskPanelAttachmentTab,
@@ -112,6 +113,11 @@ export interface TaskConversationOpenRequest {
   activate: boolean;
 }
 
+export interface TaskPluginViewOpenRequest {
+  slot: ResolvedPluginSlot;
+  viewKey: string;
+}
+
 export interface TaskSidePanelProps {
   issue: Issue;
   openConversations?: TaskConversationOpenRequest[];
@@ -120,6 +126,9 @@ export interface TaskSidePanelProps {
   conversationUserId?: string | null;
   documentEditor?: TaskDocumentEditorOptions;
   pluginPanels?: TaskPluginPanel[];
+  pluginViewSlots?: ResolvedPluginSlot[];
+  openPluginView?: TaskPluginViewOpenRequest;
+  onPluginViewOpened?: (request: TaskPluginViewOpenRequest) => void;
   pluginPanelsLoading?: boolean;
   openedPluginPanelKeys?: Set<string>;
   dismissedPluginPanelKeys?: Set<string>;
@@ -165,6 +174,7 @@ function tabIcon(tab: SidePanelTabRecord<TaskSidePanelTabPayload>): ReactNode {
   switch (tab.payload.kind) {
     case "browser": return <Globe />;
     case "issue-conversation": return <AppWindow />;
+    case "plugin-view":
     case "plugin-panel": return <AppWindow />;
     case "properties": return <SlidersHorizontal />;
     case "subtasks": return <ListTree />;
@@ -280,6 +290,9 @@ export function TaskSidePanel(props: TaskSidePanelProps) {
 
 function TaskSidePanelForScope({
   pluginPanels = EMPTY_PLUGIN_PANELS,
+  pluginViewSlots,
+  openPluginView,
+  onPluginViewOpened,
   pluginPanelsLoading = false,
   openedPluginPanelKeys,
   dismissedPluginPanelKeys,
@@ -388,7 +401,7 @@ function TaskSidePanelForScope({
   }, []);
 
   const persist = useCallback((state: { tabs: SidePanelTabRecord<TaskSidePanelTabPayload>[]; activeTabId: string | null }) => {
-    const tabs = state.tabs.filter(tab => tab.payload.kind !== "issue-conversation");
+    const tabs = state.tabs.filter(tab => tab.payload.kind !== "issue-conversation" && tab.payload.kind !== "plugin-view");
     writeTaskSidePanelState(accountScope, issue.companyId, issue.id, {
       state: { tabs, activeTabId: tabs.some(tab => tab.id === state.activeTabId) ? state.activeTabId : null },
       launcherOpen,
@@ -414,6 +427,13 @@ function TaskSidePanelForScope({
     for (const request of openConversations) addTab(taskPanelConversationTab(request.issue), request.activate);
     onConversationsOpened?.(openConversations.map(request => request.requestId));
   }, [addTab, onConversationsOpened, openConversations]);
+  useEffect(() => {
+    if (!openPluginView) return;
+    setLauncherOpen(false);
+    userInteractedRef.current = true;
+    addTab(taskPanelPluginViewTab(openPluginView.slot, openPluginView.viewKey));
+    onPluginViewOpened?.(openPluginView);
+  }, [addTab, openPluginView, onPluginViewOpened]);
   const localOpenedPluginPanels = useRef(new Set<string>());
   const openedPluginPanels = openedPluginPanelKeys ?? localOpenedPluginPanels.current;
   const localDismissedPluginPanels = useRef(new Set<string>());
@@ -876,6 +896,15 @@ function TaskSidePanelForScope({
         requestId={conversation.requestId}
         currentUserId={conversationUserId}
         onResponse={onConversationResponse}
+      />
+    ) : null;
+  } else if (activeTab.payload.kind === "plugin-view") {
+    const { pluginId, slotId, viewKey } = activeTab.payload;
+    const slot = pluginViewSlots?.find(slot => slot.pluginId === pluginId && slot.id === slotId);
+    content = slot ? (
+      <PluginSlotMount key={activeTab.id} slot={slot}
+        context={{ companyId: issue.companyId, projectId: issue.projectId, entityId: issue.id, entityType: "issue" }}
+        componentProps={{ viewKey }}
       />
     ) : null;
   } else if (activeTab.payload.kind === "plugin-panel") {
