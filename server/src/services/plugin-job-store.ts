@@ -75,6 +75,8 @@ export interface CompleteJobRunInput {
   error?: string | null;
   /** Run duration in milliseconds. */
   durationMs?: number | null;
+  /** Job summary lines supplied by the worker. */
+  logs?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -411,6 +413,7 @@ export function pluginJobStore(db: PluginJobDatabase) {
             status: input.status,
             error: input.error ?? null,
             durationMs: input.durationMs ?? null,
+            ...(input.logs === undefined ? {} : { logs: input.logs }),
             finishedAt: new Date(),
           })
           .where(eq(pluginJobRuns.id, runId));

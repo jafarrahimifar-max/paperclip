@@ -29,6 +29,7 @@ import type {
   PluginEntityRecord,
   PluginEntityUpsert,
   PluginJobContext,
+  PluginJobResult,
   PluginLauncherRegistration,
   PluginEvent,
   ResourceLifecycleEvent,
@@ -606,7 +607,7 @@ export function createTestHarness(options: TestHarnessOptions): TestHarness {
   const sessionEventCallbacks = new Map<string, (event: AgentSessionEvent) => void>();
 
   const events: EventRegistration[] = [];
-  const jobs = new Map<string, (job: PluginJobContext) => Promise<void>>();
+  const jobs = new Map<string, (job: PluginJobContext) => Promise<void | PluginJobResult>>();
   const launchers = new Map<string, PluginLauncherRegistration>();
   const dataHandlers = new Map<string, (params: Record<string, unknown>) => Promise<unknown>>();
   const actionHandlers = new Map<

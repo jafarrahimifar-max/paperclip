@@ -256,6 +256,12 @@ export interface PluginJobContext {
   scheduledAt: string;
 }
 
+/** Optional summary saved with the job run in the host's job history. */
+export interface PluginJobResult {
+  kind: "paperclip.job-result.v1";
+  logs: string[];
+}
+
 // ---------------------------------------------------------------------------
 // Tool run context
 // ---------------------------------------------------------------------------
@@ -669,7 +675,7 @@ export interface PluginJobsClient {
    * @param key - Job key matching the manifest declaration
    * @param fn - Async job handler
    */
-  register(key: string, fn: (job: PluginJobContext) => Promise<void>): void;
+  register(key: string, fn: (job: PluginJobContext) => Promise<void | PluginJobResult>): void;
 }
 
 /**
