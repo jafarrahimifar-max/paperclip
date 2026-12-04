@@ -43,6 +43,7 @@ import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notificatio
 import { ensureChannel, validateWritableKvLabelsOrThrow } from "./headless-channels.js";
 import { issueTreeControlService } from "./issue-tree-control.js";
 import { listIssueDependencyReadinessMap } from "./issues.js";
+import { assertDeliveryAttestationSatisfied } from "./delivery-attestations.js";
 import { assertRequiredQualityReviewComplete } from "./required-quality-review.js";
 import {
   validateSchemaBlocks,
@@ -1204,6 +1205,13 @@ export async function completeTaskClaim(
     }
 
     await assertRequiredQualityReviewComplete(tx as unknown as Db, issue, true);
+    await assertDeliveryAttestationSatisfied(tx as unknown as Db, {
+      companyId: issue.companyId,
+      issueId: issue.id,
+      projectWorkspaceId: issue.projectWorkspaceId,
+      completionRequirement: issue.completionRequirement,
+      completionRequirementRevision: issue.completionRequirementRevision,
+    });
     if (actor.agentId) {
       const [pendingToolReview] = await tx
         .select({ id: toolActionRequests.id })
