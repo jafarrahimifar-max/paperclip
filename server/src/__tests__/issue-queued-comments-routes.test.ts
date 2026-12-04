@@ -15,6 +15,7 @@ import {
   companyMemberships,
   companySkills,
   completionContracts,
+  connectionIntentDeliveries,
   createDb,
   environmentLeases,
   heartbeatRuns,
@@ -693,8 +694,88 @@ describeEmbeddedPostgres("issue queued-comment routes", () => {
     expect(queue.body.entries).toHaveLength(1);
     expect(queue.body.entries[0]).toMatchObject({
       source: { kind: "interaction", interactionId: seeded.interactionId, interactionKind: c.kind, summary: c.label },
-      canEdit: false, canDiscard: false,
+      canEdit: false, canDiscard: c.kind === "connection_intent" && c.status === "rejected",
     });
+  });
+
+  it("discards a declined connection notice from the composer queue for good", async () => {
+    const declined = deliveredReceiptCases.find(c => c.kind === "connection_intent" && c.status === "rejected")!;
+    const seeded = await seedDeliveredReceipt(declined, null);
+    const path = `/api/issues/${seeded.issueId}/queued-comments`;
+    const viewer = app(seeded.companyId, "other-operator");
+    const seen = await request(viewer).get(path).expect(200);
+    expect(seen.body.entries[0]).toMatchObject({ canDiscard: false });
+    expect((await request(viewer).delete(`${path}/${seeded.interactionId}`)
+      .send({ queueId: seen.body.queueId, revision: seen.body.revision })).status).toBeGreaterThanOrEqual(400);
+
+    const client = app(seeded.companyId);
+    const queue = await request(client).get(path).expect(200);
+    expect(queue.body.entries).toEqual([expect.objectContaining({ canDiscard: true,
+      source: expect.objectContaining({ interactionId: seeded.interactionId, summary: "Declined: Slack connection" }) })]);
+    const discarded = await request(client).delete(`${path}/${seeded.interactionId}`)
+      .send({ queueId: queue.body.queueId, revision: queue.body.revision }).expect(200);
+    expect(discarded.body.entries).toEqual([]);
+    expect((await request(client).get(path).expect(200)).body.entries).toEqual([]);
+    expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, seeded.staleWakeId)))[0].status)
+      .toBe("cancelled");
+    expect(await hasQueuedInteractionResponse(db, seeded.companyId, seeded.issueId, seeded.agentId)).toBe(false);
+    expect((await db.select().from(issueThreadInteractions)
+      .where(eq(issueThreadInteractions.id, seeded.interactionId)))[0].status).toBe("rejected");
+  });
+
+  it("settles an unfinished delivery so a discarded declined notice is not sent again", async () => {
+    const declined = deliveredReceiptCases.find(c => c.kind === "connection_intent" && c.status === "rejected")!;
+    const seeded = await seedDeliveredReceipt(declined, null);
+    await db.insert(connectionIntentDeliveries).values({ interactionId: seeded.interactionId, companyId: seeded.companyId });
+    const client = app(seeded.companyId);
+    const path = `/api/issues/${seeded.issueId}/queued-comments`;
+    const queue = await request(client).get(path).expect(200);
+    await request(client).delete(`${path}/${seeded.interactionId}`)
+      .send({ queueId: queue.body.queueId, revision: queue.body.revision }).expect(200);
+    const [delivery] = await db.select().from(connectionIntentDeliveries)
+      .where(eq(connectionIntentDeliveries.interactionId, seeded.interactionId));
+    expect(delivery.deliveredAt).not.toBeNull();
+  });
+
+  it("discards a declined connection notice that was waiting behind the person's own messages", async () => {
+    const seeded = await seedQueue();
+    const interactionId = randomUUID();
+    await db.insert(issueThreadInteractions).values({
+      id: interactionId, companyId: seeded.companyId, issueId: seeded.issueId,
+      kind: "connection_intent", status: "rejected", createdByAgentId: seeded.agentId,
+      resolvedByUserId: "queue-owner", resolvedAt: new Date("2026-08-22T15:04:00.000Z"),
+      continuationPolicy: "wake_assignee", requestedResolverPolicy: "human_only",
+      effectiveResolverPolicy: "human_only", resolverPolicyProvenance: "explicit",
+      title: "Connect Google Sheets", payload: { version: 1, serviceName: "Google Sheets" } as never,
+      result: { version: 1, outcome: "declined" } as never,
+    });
+    await db.insert(agentWakeupRequests).values({
+      companyId: seeded.companyId, agentId: seeded.agentId, source: "automation", triggerDetail: "system",
+      reason: "issue_commented", status: "deferred_issue_execution", requestedByActorType: "user", requestedByActorId: "queue-owner",
+      idempotencyKey: `connection-intent:${interactionId}:rejected`,
+      payload: { issueId: seeded.issueId, mutation: "interaction", interactionId, interactionKind: "connection_intent",
+        interactionStatus: "rejected", _paperclipWakeContext: { issueId: seeded.issueId, interactionId,
+          interactionKind: "connection_intent", interactionStatus: "rejected" } },
+    });
+    const client = app(seeded.companyId);
+    const path = `/api/issues/${seeded.issueId}/queued-comments`;
+    const labels = (body: { entries: Array<{ comment: { body: string }; source?: { summary?: string } }> }) =>
+      body.entries.map(entry => entry.source?.summary ?? entry.comment.body);
+    const shown: string[][] = [];
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const queue = await request(client).get(path).expect(200);
+      shown.push(labels(queue.body));
+      const entry = queue.body.entries[0];
+      if (!entry) break;
+      await request(client).delete(`${path}/${entry.comment.id}`)
+        .send({ queueId: queue.body.queueId, revision: queue.body.revision }).expect(200);
+    }
+    expect(shown).toEqual([
+      ["First queued message", "Second queued message"],
+      ["Second queued message"],
+      ["Declined: Google Sheets connection"],
+      [],
+    ]);
   });
 
   it.each([
