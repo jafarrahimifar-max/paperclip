@@ -3861,13 +3861,15 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
     const persist = async (tx: DbOrTransaction) => {
       await notifyDeliveryWork(tx, DELIVERY_QUEUES.skillPackages);
       await notifySkillVersionRetention(tx, companyId);
-      await tx.execute(sql`
-        select ${companySkills.id}
-        from ${companySkills}
-        where ${companySkills.id} = ${skillId}
-          and ${companySkills.companyId} = ${companyId}
-        for update
-      `);
+      const [lockedSkill] = await tx
+        .select({ currentVersionId: companySkills.currentVersionId })
+        .from(companySkills)
+        .where(and(eq(companySkills.id, skillId), eq(companySkills.companyId, companyId)))
+        .for("update");
+      if (!lockedSkill) throw notFound("Skill not found");
+      if (input.expectedVersionId !== undefined && (lockedSkill.currentVersionId ?? null) !== input.expectedVersionId) {
+        throw conflict("Skill version changed. Read the current version before retrying.");
+      }
       if (options.release) {
         const [existing] = await tx.select().from(companySkillVersions).where(and(
           eq(companySkillVersions.companyId, companyId), eq(companySkillVersions.companySkillId, skillId),
@@ -7649,4 +7651,66 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
     listRuntimeSkillEntries,
     withRuntimeSkillEntries,
   };
+}
+
+export type LegacySkillVersionBackfillFailure = {
+  companyId: string;
+  skillId: string;
+  key: string;
+  reason: string;
+};
+
+export type LegacySkillVersionBackfillResult = {
+  scanned: number;
+  converted: number;
+  failed: LegacySkillVersionBackfillFailure[];
+};
+
+function needsLegacyVersionConversion(skill: Pick<CompanySkill, "sourceType" | "metadata">): boolean {
+  if (skill.sourceType !== "local_path") return true;
+  const sourceKind = asString(skill.metadata?.sourceKind);
+  return sourceKind === "paperclip_bundled" || sourceKind === "managed_local";
+}
+
+export async function backfillLegacySkillVersions(
+  db: Db,
+  options?: {
+    convertSkill?: (skill: CompanySkill) => Promise<void>;
+  },
+): Promise<LegacySkillVersionBackfillResult> {
+  const rows = await db
+    .select(selectCompanySkillColumns())
+    .from(companySkills)
+    .where(isNull(companySkills.currentVersionId));
+  const eligible = rows.map(toCompanySkill).filter(needsLegacyVersionConversion);
+  if (eligible.length === 0) {
+    return { scanned: 0, converted: 0, failed: [] };
+  }
+  const svc = options?.convertSkill ? null : companySkillService(db);
+  let converted = 0;
+  const failed: LegacySkillVersionBackfillFailure[] = [];
+  for (const skill of eligible) {
+    try {
+      if (options?.convertSkill) {
+        await options.convertSkill(skill);
+      } else {
+        await svc!.createVersion(
+          skill.companyId,
+          skill.id,
+          { expectedVersionId: null, label: "Legacy conversion" },
+          { type: "system" },
+          { skipInventoryRefresh: true, skill },
+        );
+      }
+      converted += 1;
+    } catch (error) {
+      failed.push({
+        companyId: skill.companyId,
+        skillId: skill.id,
+        key: skill.key,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { scanned: eligible.length, converted, failed };
 }

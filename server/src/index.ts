@@ -167,6 +167,7 @@ import {
   feedbackService,
   applyManagedEnvironments,
   createManagedEnvironmentRecovery,
+  backfillLegacySkillVersions,
   backfillPrincipalAccessCompatibility,
   backfillLegacyToolOAuthTokens,
   bootstrapExecutionPolicyFromEnv,
@@ -866,6 +867,19 @@ async function startServerWithDatabaseTeardown(
     .sweepSupersededPendingRequestConfirmations();
   if (confirmationSweep.expired > 0) {
     logger.info(confirmationSweep, "Expired pending confirmations superseded by newer agent requests");
+  }
+  const legacySkillBackfill = await backfillLegacySkillVersions(db as any);
+  if (legacySkillBackfill.converted > 0) {
+    logger.info(
+      { converted: legacySkillBackfill.converted, scanned: legacySkillBackfill.scanned },
+      "Committed initial versions for legacy unversioned skills",
+    );
+  }
+  if (legacySkillBackfill.failed.length > 0) {
+    logger.warn(
+      { failedCount: legacySkillBackfill.failed.length, failedSkills: legacySkillBackfill.failed },
+      "Some legacy skills could not be converted automatically and still need repair",
+    );
   }
   startupTimeline.mark("startup_backfills");
   if (config.deploymentMode === "authenticated") {
